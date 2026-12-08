@@ -132,6 +132,7 @@ class RunsView(QWidget):
     """Read-only Runs browser over the shared GUI application context."""
 
     add_run_requested = Signal()
+    review_saved = Signal(int)
     refreshed = Signal()
 
     def __init__(
@@ -399,12 +400,18 @@ class RunsView(QWidget):
             return
         try:
             dialog = RunDetailsDialog(self.context, row.run_id, self)
-            dialog.review_saved.connect(lambda _run_id: self.refresh())
+            dialog.review_saved.connect(self._handle_review_saved)
             dialog.exec()
         except Exception:
             self.context.logger.exception("Run details failed for run %s", row.run_id)
             self.error_state.setText("Run details could not be opened. See logs/error.log for details.")
             self.error_state.setVisible(True)
+
+    def _handle_review_saved(self, run_id: int) -> None:
+        """Refresh runs and notify the shell after a persisted review edit."""
+
+        self.refresh()
+        self.review_saved.emit(run_id)
 
 
 __all__ = ("RunFilterProxyModel", "RunsView")

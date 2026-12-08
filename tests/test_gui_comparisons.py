@@ -296,6 +296,76 @@ class GuiComparisonsTests(unittest.TestCase):
         self.assertEqual(first_run_after.benchmark_snapshot, before_snapshot)
         view.deleteLater()
 
+    def test_benchmark_metadata_displays_retained_engine_variants_and_is_isolated(self) -> None:
+        first = self.add_definition("Current", "current.py")
+        second = self.add_definition("Other", "other.py")
+        original_id = self.add_definition_run(first, "Alpha")
+        self.add_definition_run(second, "Alpha")
+        old = BenchmarkRun(
+            raw_model_output="historical", benchmark_definition_id=first.id,
+            model_snapshot={"model_name": "Alpha"},
+            benchmark_snapshot={"name": "Old", "file_path": "old.py", "benchmark_type": "revision"},
+        )
+        saved, _ = self.context.benchmarks.save_run(old, None)
+        before = self.context.paths.database_path.read_bytes()
+        view = ComparisonsView(self.context)
+        view.dimension_selector.setCurrentIndex(2)
+        self._select_identity(view, f"definition:{first.id}")
+        self._select_identity(view, f"definition:{second.id}")
+        view.compare_button.click()
+        result = view.current_result
+        assert result is not None
+        ref = result.entities[0].benchmark
+        self.assertEqual(len(ref.historical_snapshot_variants), 2)
+        table = view.result_tables["Benchmark Metadata"]
+        rows = [tuple(table.data(table.index(i, j)) for j in range(table.columnCount()))
+                for i in range(table.rowCount())]
+        self.assertIn((result.entities[0].label, ref.identity, "Subject metadata (catalog preferred)", "File path", "current.py"), rows)
+        self.assertIn((result.entities[0].label, ref.identity, "Subject", "Eligible observations", str(ref.eligible_record_count)), rows)
+        for index, variant in enumerate(ref.historical_snapshot_variants, 1):
+            for key, value in variant.items():
+                self.assertIn((result.entities[0].label, ref.identity, f"Retained historical variant {index}", key, value), rows)
+        self.assertTrue(ref.snapshot_mismatch_fields)
+        self.assertTrue(any("differs" in view.warning_list.item(i).toolTip() for i in range(view.warning_list.count())))
+        self.assertEqual(self.context.paths.database_path.read_bytes(), before)
+        self.assertEqual(self.context.benchmarks.get_run(saved.id)[0].benchmark_snapshot, old.benchmark_snapshot)
+        self.assertIsNotNone(self.context.benchmarks.get_run(original_id)[0])
+        view.dimension_selector.setCurrentIndex(0)
+        self.assertNotIn("Benchmark Metadata", view.result_tables)
+        view.source_selector.setCurrentIndex(1)
+        self.assertNotIn("Benchmark Metadata", view.result_tables)
+        view.deleteLater()
+
+    def test_snapshot_only_and_missing_metadata_presentation(self) -> None:
+        self.add_run("Alpha", benchmark="Historical only")
+        other = self.add_definition("Current", "current.py")
+        self.add_definition_run(other, "Alpha")
+        view = ComparisonsView(self.context)
+        view.dimension_selector.setCurrentIndex(2)
+        snapshot = next(row.identity for row in view.available_model.rows() if row.identity.startswith("snapshot:"))
+        self._select_identity(view, snapshot)
+        self._select_identity(view, f"definition:{other.id}")
+        view.compare_button.click()
+        result = view.current_result
+        assert result is not None
+        table = view.result_tables["Benchmark Metadata"]
+        rows = [tuple(table.data(table.index(i, j)) for j in range(table.columnCount()))
+                for i in range(table.rowCount())]
+        ref = result.entities[0].benchmark
+        self.assertFalse(ref.catalog_available)
+        self.assertIn((result.entities[0].label, snapshot, "Current catalog", "Availability", "Unavailable"), rows)
+        self.assertTrue(any(row[1] == snapshot and row[2].startswith("Retained historical variant") for row in rows))
+        missing = replace(ref, snapshot_metadata={}, historical_snapshot_variants=(), selectable=False, status="unavailable")
+        entity = replace(result.entities[0], benchmark=missing)
+        view._render_result(replace(result, entities=(entity,)))
+        table = view.result_tables["Benchmark Metadata"]
+        values = [tuple(table.data(table.index(i, j)) for j in range(table.columnCount())) for i in range(table.rowCount())]
+        self.assertIn((entity.label, snapshot, "Retained historical variants", "Availability", "Not recorded"), values)
+        self.assertIn((entity.label, snapshot, "Subject", "Availability", "unavailable"), values)
+        view._render_result(replace(result, entities=()))
+        self.assertNotIn("Benchmark Metadata", view.result_tables)
+        view.deleteLater()
+
     def test_benchmark_alignment_and_pairwise_render_engine_values(self) -> None:
         first = self.add_definition("First aligned benchmark", "benchmarks/first.py")
         second = self.add_definition("Second aligned benchmark", "benchmarks/second.py")

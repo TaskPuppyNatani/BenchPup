@@ -27,7 +27,7 @@ NAVIGATION_DESTINATIONS: tuple[NavigationDestination, ...] = (
     NavigationDestination("scoreboards", "Scoreboards", "Review historical scoreboard data"),
     NavigationDestination("reports", "Reports & Exports", "Build standard reports and exports"),
     NavigationDestination("dataset_builder", "Dataset Builder", "Curate training datasets"),
-    NavigationDestination("comparisons", "Comparisons", "Compare models and sessions"),
+    NavigationDestination("comparisons", "Comparisons", "Compare models, sessions, and benchmarks"),
     NavigationDestination("trends", "Trends", "Explore historical trends"),
     NavigationDestination("settings", "Settings", "Configure BenchPup preferences"),
 )

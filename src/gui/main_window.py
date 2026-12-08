@@ -118,6 +118,7 @@ class MainWindow(QMainWindow):
             )
             if isinstance(page, RunsView):
                 page.add_run_requested.connect(self.open_add_run)
+                page.review_saved.connect(self._handle_run_review_saved)
             if isinstance(page, ImportsView):
                 page.import_completed.connect(self._handle_import_completed)
                 page.hardware_import_completed.connect(self._handle_hardware_import_completed)
@@ -255,6 +256,13 @@ class MainWindow(QMainWindow):
             self.dashboard.refresh()
         if self.runs.has_loaded:
             self.runs.refresh()
+        self._refresh_loaded_comparisons()
+
+    def _refresh_loaded_comparisons(self) -> None:
+        """Reconcile cached comparison subjects after successful data changes."""
+
+        if self.comparisons.has_loaded:
+            self.comparisons.refresh()
 
     def _handle_run_created(self, run_id: int) -> None:
         runs = self.runs
@@ -262,7 +270,13 @@ class MainWindow(QMainWindow):
         self.dashboard.refresh()
         self.navigate_to("runs")
         runs.select_run(run_id, reveal=True)
+        self._refresh_loaded_comparisons()
         self.status_bar.showMessage(f"Run #{run_id} saved successfully.", 6000)
+
+    def _handle_run_review_saved(self, _run_id: int) -> None:
+        """Invalidate cached comparisons after a persisted review edit."""
+
+        self._refresh_loaded_comparisons()
 
     def _handle_import_completed(self, import_type: str) -> None:
         if import_type == "benchmark_run":
@@ -270,6 +284,8 @@ class MainWindow(QMainWindow):
                 self.runs.refresh()
             if self.dashboard.has_loaded:
                 self.dashboard.refresh()
+        if import_type in {"benchmark_run", "scoreboard"}:
+            self._refresh_loaded_comparisons()
         self.status_bar.showMessage("CSV import completed successfully.", 6000)
 
     def _handle_hardware_import_completed(self, profile_id: int) -> None:
@@ -278,6 +294,7 @@ class MainWindow(QMainWindow):
         if self.hardware_profiles.has_loaded:
             self.hardware_profiles.refresh()
             self.hardware_profiles.select_record(profile_id)
+        self._refresh_loaded_comparisons()
         self.status_bar.showMessage("Hardware profile imported successfully.", 6000)
 
     def _handle_export_succeeded(self, path: str) -> None:
@@ -307,6 +324,7 @@ class MainWindow(QMainWindow):
         ):
             if page.has_loaded:
                 page.refresh()
+        self._refresh_loaded_comparisons()
         label = "merged into" if action == "merge" else "replaced"
         self.status_bar.showMessage(f"Archive successfully {label} the current database.", 6000)
 

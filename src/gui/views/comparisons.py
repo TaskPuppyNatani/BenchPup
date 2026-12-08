@@ -1395,6 +1395,7 @@ class ComparisonsView(QWidget):
 
         if isinstance(result, BenchmarkComparisonResult):
             self._render_benchmark_comparison_summary(result)
+            self._render_benchmark_metadata(result)
             self._render_review(result)
         elif isinstance(result, ScoreboardModelComparisonResult):
             self._render_scoreboard_summary(result)
@@ -1558,6 +1559,47 @@ class ComparisonsView(QWidget):
                 )
             )
         self._add_table_tab("Summary", headers, tuple(rows))
+
+    def _render_benchmark_metadata(self, result: BenchmarkComparisonResult) -> None:
+        rows = []
+        for entity in result.entities:
+            ref = entity.benchmark
+
+            def add(section: str, field: str, value: str) -> None:
+                rows.append(self._row((entity.label, ref.identity, section, field, value or "Not recorded")))
+
+            add("Subject", "Availability", ref.status or ("Available" if ref.selectable else "Unavailable"))
+            add("Subject", "Eligible observations", str(ref.eligible_record_count))
+            if ref.catalog_available:
+                add("Current catalog", "Availability", "Available")
+                add("Subject metadata (catalog preferred)", "File path", ref.file_path)
+                add("Subject metadata (catalog preferred)", "Benchmark type", ref.benchmark_type)
+            else:
+                add("Current catalog", "Availability", "Unavailable")
+            if ref.snapshot_metadata:
+                for key, value in ref.snapshot_metadata.items():
+                    add("Representative historical metadata", key, value)
+            else:
+                add("Representative historical metadata", "Availability", "Not recorded")
+            if ref.historical_snapshot_variants:
+                for index, variant in enumerate(ref.historical_snapshot_variants, 1):
+                    for key, value in variant.items():
+                        add(f"Retained historical variant {index}", key, value)
+            else:
+                add("Retained historical variants", "Availability", "Not recorded")
+            if ref.snapshot_mismatch_fields:
+                add("Catalog / historical discrepancy", "Fields", ", ".join(ref.snapshot_mismatch_fields))
+        introduction = QLabel(
+            "Historical variants are retained engine metadata; they may not include every distinct raw "
+            "snapshot. The representative is one retained variant, not metadata shared by every run. "
+            "Subject path and type prefer the current catalog but may fall back to historical metadata. "
+            "Stored run snapshots remain authoritative. See warnings for discrepancies."
+        )
+        introduction.setWordWrap(True)
+        self._add_table_tab(
+            "Benchmark Metadata", ("Benchmark", "Identity", "Source", "Field", "Value"),
+            tuple(rows), introduction=introduction,
+        )
 
     def _render_scoreboard_summary(self, result: ScoreboardModelComparisonResult) -> None:
         headers = (
